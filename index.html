@@ -2,27 +2,41 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>R3V — 霧の中の集光</title>
+<link rel="icon" href="data:,"><title>R3V — 水とガラスの集光</title>
 <style>
 *{box-sizing:border-box}body{background:#070a11;color:#e6edf7;margin:0;font:14px system-ui,sans-serif}main{max-width:1380px;margin:auto;padding:0 4vw}header,nav,label,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:84px}b{letter-spacing:2px;font: bold 25px monospace}small,output,a{color:#8ae6e2}a{text-underline-offset:4px}section{position:relative;border:1px solid #29303d;border-radius:14px;overflow:hidden}canvas{display:block;width:100%;height:clamp(340px,60vh,760px);touch-action:none;cursor:grab}nav,footer{position:absolute;left:16px;right:16px}nav{top:16px;flex-wrap:wrap}footer{bottom:14px;color:#b2bfce;font-size:12px;pointer-events:none}button,select{border:1px solid #394150;border-radius:7px;background:#101620;color:inherit;padding:9px;cursor:pointer}button.active{background:#a6eee6;color:#061a22}aside{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:3vw;padding:24px 0;align-items:center}input{accent-color:#86e6da;width:100%;margin:12px 0 0}article{border-top:1px solid #29303d;padding:8px 0 32px;line-height:1.9;color:#bcc9da}h2{color:white;font-size:18px}#error{position:absolute;top:35%;padding:1em}#error:empty{display:none}@media(max-width:700px){aside{grid-template-columns:1fr 1fr}header{height:68px}canvas{height:52vh}nav{left:9px;top:9px}button,select{font-size:12px;padding:7px}small{display:none}}
+
+nav{right:115px;justify-content:flex-start;pointer-events:none}nav>*{pointer-events:auto}
+#times{position:absolute;right:5px;top:5px;color:#e5ffff;background:#03101abe;font:10px/1.35 monospace;text-align:right;padding:4px;white-space:pre;pointer-events:none;border-radius:4px}
+#extra{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:14px}#extra input{margin:0;width:auto}
+[hidden]{display:none!important}aside{padding:14px 0}
+@media(max-width:700px){nav{right:93px}#times{font-size:9px}#modes{display:flex;flex-wrap:wrap;gap:2px}#extra{font-size:12px}}
 </style>
 <main>
-<header><div><b>R3V</b>　霧の中の集光　<small>VOLUMETRIC CAUSTICS</small></div><a href="https://michaelmoroz.github.io/Fast-Real-Time-Volumetric-Fog-Caustics-R3V/">原文 ↗</a></header>
-<section>
+<header><div><b>R3V</b>　水とガラスの集光　<small>VOLUMETRIC CAUSTICS</small></div><a href="https://michaelmoroz.github.io/Fast-Real-Time-Volumetric-Fog-Caustics-R3V/">原文 ↗</a></header>
+<section><div id="times"></div>
 <canvas></canvas><div id="error"></div>
 <nav><div id="modes"><button class="active">合成</button> <button>格子のみ</button> <button>補正差分</button> <button>ビーム</button></div>
-<select id="scene" aria-label="光の配置"><option>分光と集光</option><option>ねじれた光束</option><option>単一レーザー</option></select></nav>
+<select id="scene" aria-label="光の配置"><option>分光と集光</option><option>ねじれた光束</option><option>単一レーザー</option><option>ガラス球</option><option selected>水面のコースティクス</option></select></nav>
 <footer><span>ドラッグで回転</span><span id="stats"></span></footer>
 </section>
+<div id="extra">
+<button id="pause">一時停止</button>
+<label id="iorLabel">ガラス屈折率 <input id="ior" type="range" min="1" max="2" step=".01" value="1.52"><output></output></label>
+<label id="bounceLabel">反射上限 <input id="bounce" type="range" min="0" max="6" value="3"><output></output></label>
+<label id="binLabel"><input type="checkbox" id="bin" checked>空間分割</label>
+</div>
 <aside>
 <div><label for="fog">霧の散乱 <output></output></label><input id="fog" type="range" min="0" max="200" value="65"></div>
 <div><label for="power">ビームの強さ <output></output></label><input id="power" type="range" min="0" max="200" value="75"></div>
 <div><label for="res">格子の解像度 <output></output></label><input id="res" type="range" min="16" max="64" step="8" value="40"></div>
 <button id="reset">初期状態に戻す</button>
 </aside>
-<article><h2>粗い格子で、細い光をどう残す？</h2>
+<article><h2>水面とガラス球で光を集める</h2>
+水面は流体方程式を解かず、進行方向と波長の異なる波を重ね、スネルの法則で光を曲げます。屈折した光束の断面積が小さくなるほど明るくなります。波の高さを 0 にすると集光が消えます。水中の光は深さ別の集光マップを積分した近似です。
+<p>ガラス球では入射光を反射光と透過光に分け、球の内部で再び反射する光も追跡します。空間分割を有効にすると、画面をタイルに分けて各画素で調べる光線を絞ります。右上の値は各処理の直近の時間（ミリ秒）です。CPU 分割の 0.00 は再利用時にも表示されます。GPU 計測が使えない場合は CPU 側の命令送信時間を表示します。</p><h2>粗い格子で、細い光をどう残す？</h2>
 「単一レーザー」を選び、ビームの強さを 0 にして「格子のみ」と「合成」を比べてください。光線からの距離 h が小さくなると、周囲の霧の散乱光はおよそ 1/h で急に強まります。格子では半径 3 セル以内を滑らかな関数 K に置き換え、描画時にその範囲だけ 1/h − K を積分して戻します。「補正差分」では増える部分を水色、減る部分を赤で示します。
-<p>Mykhailo Moroz 氏の R3V を参考にした WebGL 2 の実験です。光路はあらかじめ配置した直線で、格子内の霧は一様です。ガラスの屈折や多重反射は計算していません。<a href="https://github.com/tomosud/r3v-lab">ソースコード ↗</a></p></article>
+<p>Mykhailo Moroz 氏の R3V を参考にした WebGL 2 の実験です。レーザーの霧は一様とし、ガラス越しの背景や視線の屈折は省略しています。<a href="https://github.com/tomosud/r3v-lab">ソースコード ↗</a></p></article>
 </main>
-<script src="lab.js"></script>
+<script src="lab.js?v=2"></script>
 </html>
